@@ -78,20 +78,13 @@ try {
   await picture("trigger");
 
   if (process.env.VARIANTS) {
-    const show = async (what) => console.log(what, JSON.stringify(await comments(1026)), (await page.evaluate(async () => (await (await fetch("/controls/comments.htm?id=1026")).text()).match(/<pre>[\s\S]*?<\/pre>/)?.[0])));
-    for (const value of ["a\r\nb", "a\nb", "a<br>b", "a\u2028b", "a \"quoted\" 'x' <b> & c", "a\\nb", "a\tb", "a\u000bb"]) {
-      await api(`setobjectproperty.htm?id=1026&name=comments&value=${encodeURIComponent(value)}`);
-      await show(JSON.stringify(value));
-    }
-    for (const [what, url, options] of [
-      ["post", `${base}/api/setobjectproperty.htm`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ id: "1026", name: "comments", value: "post\r\nsecond \"q\" <b>", apitoken: token }) }],
-      ["editsettings get", `${base}/editsettings?id=1026&comments_=${encodeURIComponent('get\r\nsecond "q" <b>')}&apitoken=${token}`, { redirect: "manual" }],
-      ["editsettings post", `${base}/editsettings?apitoken=${token}`, { redirect: "manual", method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "X-Requested-With": "XMLHttpRequest" }, body: new URLSearchParams({ id: "1026", comments_: 'editpost\r\nsecond "q" <b>' }) }],
-      ["editsettings post 2", `${base}/editsettings`, { redirect: "manual", method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ id: "1026", comments_: 'editpost2\r\nsecond "q" <b>', apitoken: token }) }],
-    ]) {
-      const got = await fetch(url, options);
-      console.log(what, got.status, got.headers.get("location"), (await got.text()).slice(0, 200).replaceAll(token, "<key>"));
-      await show(what);
+    await api(`setobjectproperty.htm?id=1026&name=comments&value=${encodeURIComponent("one\n\ntwo & three")}`);
+    for (const path of ["/controls/comments.htm?id=1026", "/api/getobjectproperty.htm?id=1026&name=comments_", "/api/getobjectstatus.htm?id=1026&name=comments", "/api/getobjectstatus.htm?id=1026&name=comments&show=text",
+      "/api/table.xml?content=sensors&columns=objid,comments&filter_objid=1026&output=xml", "/api/table.xml?content=sensors&columns=objid,comments&filter_objid=1026&output=csvtable",
+      "/api/table.json?content=sensors&columns=objid,comments=nohtmlencode&filter_objid=1026&output=json", "/api/table.json?content=sensors&columns=objid,comments=textraw&filter_objid=1026&output=json", "/sensor.htm?id=1026&tabid=10"]) {
+      const got = await fetch(`${base}${path}&apitoken=${token}`, { redirect: "manual" });
+      const text = await got.text();
+      console.log(path, got.status, got.headers.get("location"), JSON.stringify(text.slice(Math.max(0, text.indexOf("one") - 60), text.indexOf("one") + 60)));
     }
     throw new Error("variants only");
   }
