@@ -10,6 +10,7 @@ jobs:
       - uses: actions/checkout@v4
       - shell: powershell
         run: test/install-prtg.ps1
+        env: { PRTG_TRIAL_KEY: "${{ secrets.PRTG_TRIAL_KEY }}" }
       - shell: powershell
         run: test/explore.ps1
       - if: always()
