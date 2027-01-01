@@ -68,7 +68,7 @@ try {
   fs.writeFileSync(`${folder}\\settings.json`, JSON.stringify({ ...settings, automatioUrl: "http://127.0.0.1:18090/agent", hiddenNames: ["acme"] }));
 
   // 2. The notification, and a trigger that waits no ten minutes.
-  const edit = await form("/controls/editnotification.htm?id=300", { active_10: "10", address_10: "Automatio-Answer.ps1", message_10: "-SensorId %sensorid", active_17: "0" });
+  const edit = await form("/controls/editnotification.htm?id=300", { active_10: "10", address_10: "Automatio-Answer.ps1", message_10: "-SensorId %sensorid", active_1: "0", active_17: "0" });
   ok("the notification is saved", edit.status === 200, edit.text);
   await page.goto(`${base}/group.htm?id=0&tabid=9`);
   await page.locator("tr.statetrigger .edittriggerbutton").first().click({ force: true });
@@ -86,7 +86,7 @@ try {
   await page.fill("[name^=name_]", "Shop of acme");
   await page.fill("[name^=httpurl]", "http://127.0.0.1:8081/health?token=abc123");
   await picture("sensor-settings");
-  await page.locator("form:has([name^=httpurl]) [type=submit]").first().click();
+  await page.locator("form:has([name^=httpurl]) [type=submit]").first().evaluate((button) => button.click());
   const id = await until("the sensor is there", 60, async () =>
     JSON.parse((await api("table.json?content=sensors&output=json&columns=objid,name")).text).sensors.find((one) => one.name === "Shop of acme")?.objid);
   await api(`setobjectproperty.htm?id=${id}&name=comments&value=${encodeURIComponent("Call Jane before a restart.")}`);
