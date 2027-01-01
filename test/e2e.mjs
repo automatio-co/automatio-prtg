@@ -94,7 +94,7 @@ try {
   // 4. PRTG starts the script, and the answer arrives.
   await until("the sensor is down", 240, async () =>
     JSON.parse((await api(`getsensordetails.json?id=${id}`)).text).sensordata.statusid === "5" || (await api(`scannow.htm?id=${id}`), false));
-  const text = await until("the answer is in the comments", 180, async () => {
+  const text = await until("the answer is in the comments", 60, async () => {
     const now = await comments(id);
     return now.includes("Start the web server") && now;
   });
@@ -108,7 +108,7 @@ try {
   ok("names and values stay here", !/acme|abc123|Probe Device/i.test(goal), goal);
   ok("the key goes along", calls.every((call) => call.key === "Bearer aut_test_1"));
   ok("no key is in the log", !fs.readFileSync(`${folder}\\log.txt`, "utf8").includes("aut_test_1"));
-  await page.goto(`${base}/sensor.htm?id=${id}&tabid=12`);
+  await page.goto(`${base}/sensor.htm?id=${id}&tabid=10`);
   await pause(3);
   await picture("sensor");
 
@@ -122,6 +122,15 @@ try {
   ok("one question in all", fs.readFileSync(sent, "utf8").split('"method":"POST"').length === 2);
   console.log("PASS");
 } catch (error) {
+  for (const [what, path] of [["read", "getobjectproperty.htm?id=1001&name=comments&show=nohtmlencode"], ["read plain", "getobjectproperty.htm?id=1001&name=comments"],
+    ["write", "setobjectproperty.htm?id=1001&name=comments&value=first%0Asecond%20%3Cb%3E%20%26%20x"], ["read", "getobjectproperty.htm?id=1001&name=comments&show=nohtmlencode"],
+    ["read plain", "getobjectproperty.htm?id=1001&name=comments"], ["read 1003", "getobjectproperty.htm?id=1003&name=comments"], ["table", "table.json?content=sensors&output=json&columns=objid,comments&filter_objid=1003"]]) {
+    const got = await api(path);
+    console.log(what, got.status, got.text.slice(0, 1500));
+  }
+  console.log(await page.evaluate(async () => (await (await fetch("/controls/comments.htm?id=1003")).text()).slice(0, 3000)));
+  await page.goto(`${base}/sensor.htm?id=1003&tabid=10`);
+  await pause(3);
   await picture("failed");
   for (const file of [`${folder}\\log.txt`, sent]) if (fs.existsSync(file)) console.log(file, fs.readFileSync(file, "utf8").slice(-3000));
   throw error;
