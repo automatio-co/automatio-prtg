@@ -30,6 +30,8 @@ const comments = async (id) => (await api(`getobjectstatus.htm?id=${id}&name=com
 const browser = await chromium.launch({ channel: "chrome" });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 const picture = async (name) => {
+  // Hints of a fresh PRTG (default password, no TLS) cover the page.
+  await page.evaluate(() => document.querySelector("#prtg_growls")?.remove());
   await page.screenshot({ path: `${pictures}/${name}.png` });
   fs.writeFileSync(`${pictures}/${name}.html`, await page.content());
 };

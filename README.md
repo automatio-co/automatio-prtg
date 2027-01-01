@@ -6,6 +6,8 @@ A custom notification for [PRTG Network Monitor](https://www.paessler.com/prtg).
 
 ![Comments of a sensor with the answer](docs/comments.png)
 
+The picture comes from the test below: PRTG is real, and the answer is one the agent wrote, played back.
+
 One PowerShell script, nothing else to install.
 
 **What leaves your server:** name, type, state and message of the sensor, its last values and the time it was last up, sent to automatio.ai. The name of the device is left out. IP addresses, host names, user names, passwords and tokens are replaced in the usual places. That does not find every secret: put your own names in `hiddenNames`. The answer comes from a language model and can be wrong: check a command before you run it.
