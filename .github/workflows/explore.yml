@@ -1,0 +1,17 @@
+name: Explore
+on: workflow_dispatch
+permissions: { contents: read }
+jobs:
+  prtg:
+    runs-on: windows-latest
+    continue-on-error: true
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: test/install-prtg.ps1
+      - shell: powershell
+        run: test/explore.ps1
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: out, path: "${{ runner.temp }}/out" }
