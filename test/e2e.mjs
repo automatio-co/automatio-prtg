@@ -24,6 +24,7 @@ const until = async (what, seconds, check) => {
   }
   throw new Error(`Waited in vain: ${what}`);
 };
+const folder = `${process.env.ProgramData}\\Automatio\\PRTG`;
 const comments = async (id) => (await api(`getobjectproperty.htm?id=${id}&name=comments&show=nohtmlencode`)).text;
 
 const browser = await chromium.launch({ channel: "chrome" });
@@ -56,22 +57,73 @@ try {
   await page.click("[type=submit]");
   await page.waitForURL(/welcome|home/);
 
-  const key = await form("/controls/addapikey.htm?id=100", { name_: "Automatio", access_: "2" });
-  fs.writeFileSync(`${pictures}/key.txt`, `${key.status}\n${key.names}`);
-  console.log("key form", key.status, key.text.replace(/[A-Z0-9]{20,}=*/g, "<key>").slice(0, 1500));
-  const sensor = await api("table.json?content=sensors&output=json&columns=objid,name,type,status,message");
-  console.log(sensor.text.slice(0, 2500));
-  await page.goto(`${base}/addsensor.htm?id=40`);
-  await page.fill("input[placeholder*='search'], .sensorlookup input[type=text]", "HTTP").catch((e) => console.log(e.message.slice(0, 200)));
-  await pause(3);
-  await picture("search");
-  const links = await page.$$eval("[data-sensortype], .sensorkind, a[href*=addsensor]", (all) => all.slice(0, 400).map((one) => one.outerHTML.slice(0, 200)).filter((one) => /http/i.test(one)).slice(0, 10));
-  console.log(links.join("\n"));
+  // 1. The keys, stored by the setup of the script.
+  const key = await form("/controls/addapikey.htm?id=100", { name_: "Automatio", accesslevel_: "write" });
+  const token = key.names.match(/newapitoken=(\S+)/)[1];
+  const setup = spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Setup"],
+    { encoding: "utf8", env: { ...process.env, PRTG_URL: base, PRTG_API_KEY: token, AUTOMATIO_API_KEY: "aut_test_1" } });
+  ok("the setup stores the keys", setup.status === 0 && setup.stdout.includes("PRTG accepts the key"), setup.stdout + setup.stderr);
+  ok("only administrators can read them", !/BUILTIN\\Users|Everyone|Authenticated Users/.test(spawnSync("icacls", [folder], { encoding: "utf8" }).stdout));
+  const settings = JSON.parse(fs.readFileSync(`${folder}\\settings.json`, "utf8").replace(/^\uFEFF/, ""));
+  fs.writeFileSync(`${folder}\\settings.json`, JSON.stringify({ ...settings, automatioUrl: "http://127.0.0.1:18090/agent", hiddenNames: ["acme"] }));
+
+  // 2. The notification, and a trigger that waits no ten minutes.
   const edit = await form("/controls/editnotification.htm?id=300", { active_10: "10", address_10: "Automatio-Answer.ps1", message_10: "-SensorId %sensorid", active_17: "0" });
-  fs.writeFileSync(`${pictures}/edit.txt`, `${edit.status}\n${edit.names}\n\n${edit.text}`);
-  console.log("notification", edit.status, edit.text.slice(0, 600));
+  ok("the notification is saved", edit.status === 200, edit.text);
+  await page.goto(`${base}/group.htm?id=0&tabid=9`);
+  await page.locator("tr.statetrigger .edittriggerbutton").first().click({ force: true });
+  await page.fill("#latency_1", "5");
+  await page.locator("tr.statetrigger .savetriggerbutton").first().click({ force: true });
+  await pause(3);
+  await picture("trigger");
+
+  // 3. A sensor for a web server that does not run.
+  await page.goto(`${base}/addsensor.htm?id=40`);
+  await page.fill("#addsensor_searchinput", "HTTP");
+  await pause(2);
+  await page.locator(".addsensor_sensorcontainer", { has: page.locator(".addsensor_sensorname", { hasText: /^HTTP$/ }) }).first().click();
+  await page.waitForSelector("[name^=httpurl]", { timeout: 60000 });
+  await page.fill("[name^=name_]", "Shop of acme");
+  await page.fill("[name^=httpurl]", "http://127.0.0.1:8081/health?token=abc123");
+  await picture("sensor-settings");
+  await page.locator("form:has([name^=httpurl]) [type=submit]").first().click();
+  const id = await until("the sensor is there", 60, async () =>
+    JSON.parse((await api("table.json?content=sensors&output=json&columns=objid,name")).text).sensors.find((one) => one.name === "Shop of acme")?.objid);
+  await api(`setobjectproperty.htm?id=${id}&name=comments&value=${encodeURIComponent("Call Jane before a restart.")}`);
+
+  // 4. PRTG starts the script, and the answer arrives.
+  await until("the sensor is down", 240, async () =>
+    JSON.parse((await api(`getsensordetails.json?id=${id}`)).text).sensordata.statusid === "5" || (await api(`scannow.htm?id=${id}`), false));
+  const text = await until("the answer is in the comments", 180, async () => {
+    const now = await comments(id);
+    return now.includes("Start the web server") && now;
+  });
+  console.log(text);
+  ok("special characters survive", text.includes("&lt;the port&gt; &amp; the firewall") || text.includes("<the port> & the firewall"), text);
+  ok("the comment of a person stays", text.includes("Call Jane before a restart."));
+  const calls = fs.readFileSync(sent, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  const goal = calls[0].body.goal;
+  fs.writeFileSync(`${pictures}/goal.txt`, goal);
+  ok("the agent gets what PRTG knows", /Type of the sensor: HTTP/.test(goal) && /State: Down/.test(goal), goal);
+  ok("names and values stay here", !/acme|abc123|Probe Device/i.test(goal), goal);
+  ok("the key goes along", calls.every((call) => call.key === "Bearer aut_test_1"));
+  ok("no key is in the log", !fs.readFileSync(`${folder}\\log.txt`, "utf8").includes("aut_test_1"));
+  await page.goto(`${base}/sensor.htm?id=${id}&tabid=12`);
+  await pause(3);
+  await picture("sensor");
+
+  // 5. The same problem again starts no second question.
+  const again = spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-SensorId", String(id)], { encoding: "utf8" });
+  ok("the same problem is asked once", again.stdout.includes("nothing asked, it was asked before"), again.stdout + again.stderr);
+  const healthy = spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-SensorId", "1026"], { encoding: "utf8" });
+  ok("a sensor that is up is not asked about", healthy.stdout.includes("it is not down any more"), healthy.stdout + healthy.stderr);
+  const none = spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-SensorId", "999999"], { encoding: "utf8" });
+  ok("a wrong number of a sensor is an error", none.status === 2, none.stdout + none.stderr);
+  ok("one question in all", fs.readFileSync(sent, "utf8").split('"method":"POST"').length === 2);
+  console.log("PASS");
 } catch (error) {
   await picture("failed");
+  for (const file of [`${folder}\\log.txt`, sent]) if (fs.existsSync(file)) console.log(file, fs.readFileSync(file, "utf8").slice(-3000));
   throw error;
 } finally {
   await browser.close();

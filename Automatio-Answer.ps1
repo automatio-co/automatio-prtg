@@ -27,7 +27,7 @@ $AskedFile = Join-Path $Folder 'asked.json'
 $LogFile = Join-Path $Folder 'log.txt'
 
 $Defaults = [ordered]@{
-    prtgUrl            = 'https://127.0.0.1'
+    prtgUrl            = 'http://127.0.0.1'
     prtgKey            = ''
     automatioKey       = ''
     question           = 'What is the most likely cause of this problem, and how is it checked and fixed? Answer in at most 200 words, in plain text without Markdown.'
@@ -99,8 +99,9 @@ function Invoke-Prtg($Settings, [string]$Path, [hashtable]$Query) {
     $pairs = @($Query.Keys | ForEach-Object { '{0}={1}' -f $_, [Uri]::EscapeDataString([string]$Query[$_]) }) + ('apitoken=' + [Uri]::EscapeDataString($Settings.prtgKey))
     $answer = Send-Request ('{0}/api/{1}?{2}' -f $Settings.prtgUrl.TrimEnd('/'), $Path, ($pairs -join '&'))
     switch ($answer.Status) {
-        { $_ -in 200, 302 } { return $answer.Text }
+        200 { return $answer.Text }
         401 { throw 'PRTG refused the key (401). It needs write access to the sensor.' }
+        { $_ -in 301, 302, 307, 308 } { throw "PRTG wants another address than $($Settings.prtgUrl), perhaps with https." }
         0 { throw "PRTG cannot be reached at $($Settings.prtgUrl): $($answer.Text)" }
         default { throw "PRTG answered $_ to $Path" }
     }
