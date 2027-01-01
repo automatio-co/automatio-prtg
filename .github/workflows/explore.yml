@@ -12,7 +12,11 @@ jobs:
         run: test/install-prtg.ps1
         env: { PRTG_TRIAL_KEY: "${{ secrets.PRTG_TRIAL_KEY }}" }
       - shell: powershell
-        run: test/explore.ps1
+        run: |
+          mkdir "$env:RUNNER_TEMP\out" -Force | Out-Null
+          Copy-Item Automatio-Answer.ps1 "C:\Program Files (x86)\PRTG Network Monitor\Notifications\EXE"
+          cd test; npm install --no-audit --no-fund
+          node e2e.mjs "$env:RUNNER_TEMP\out"
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: out, path: "${{ runner.temp }}/out" }
