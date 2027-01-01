@@ -1,5 +1,5 @@
 name: CI
-on: { push: { branches: [main], paths-ignore: ["**.md", "docs/**"] }, pull_request: {} }
+on: { push: { branches: [main], paths-ignore: ["**.md", "docs/**"] }, pull_request: {}, workflow_dispatch: { inputs: { ended_key: { type: boolean, description: Act as if the trial key had ended } } } }
 permissions: { contents: read }
 jobs:
   script:
@@ -14,15 +14,17 @@ jobs:
         run: test/unit.ps1
   prtg:
     # A pull request from outside gets no key of the trial.
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - shell: powershell
+      - id: prtg
+        shell: powershell
         run: test/install-prtg.ps1
-        env: { PRTG_TRIAL_KEY: "${{ secrets.PRTG_TRIAL_KEY }}" }
-      - shell: powershell
+        env: { PRTG_TRIAL_KEY: "${{ inputs.ended_key && '000014-ENDED0-KEY000-000000-000000-000000-000000-000000-000000' || secrets.PRTG_TRIAL_KEY }}" }
+      - if: steps.prtg.outputs.ready == 'yes'
+        shell: powershell
         run: |
           $exe = "C:\Program Files (x86)\PRTG Network Monitor\Notifications\EXE"
           Copy-Item Automatio-Answer.ps1 $exe
@@ -30,6 +32,6 @@ jobs:
           cd test; npm install --no-audit --no-fund
           Start-Process node -ArgumentList 'stand-in.mjs', "$env:RUNNER_TEMP\sent.txt" -WindowStyle Hidden
           node e2e.mjs "$env:RUNNER_TEMP\out" "$exe\Automatio-Answer.ps1" "$env:RUNNER_TEMP\sent.txt"
-      - if: always()
+      - if: always() && steps.prtg.outputs.ready == 'yes'
         uses: actions/upload-artifact@v4
         with: { name: pictures, path: "${{ runner.temp }}/out" }
