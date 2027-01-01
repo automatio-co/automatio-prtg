@@ -130,6 +130,12 @@ try {
   ok("a wrong number of a sensor is an error", none.status === 2, none.stdout + none.stderr);
   ok("one question about the sensor", ours().length === 1);
   ok("no name is encoded", !read().some((call) => call.body?.goal?.includes("&amp;")));
+
+  // 6. The real automatio.ai is reached, and refuses a key that is made up.
+  fs.writeFileSync(`${folder}\\settings.json`, JSON.stringify({ ...settings, repeatAfterDays: 1 }));
+  fs.rmSync(`${folder}\\asked.json`);
+  const refused = spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-SensorId", String(id)], { encoding: "utf8" });
+  ok("automatio.ai is reached", refused.status === 2 && refused.stdout.includes("The API key of Automatio is wrong"), refused.stdout + refused.stderr);
   console.log("PASS");
 } catch (error) {
   await picture("failed");
