@@ -47,7 +47,7 @@ $Problems = 4, 5, 10, 14
 $BlockStart = '--- Automatio:'
 $BlockEnd = '--- end of Automatio ---'
 
-function Write-Log([string]$Text) {
+function Write-Line([string]$Text) {
     Write-Output $Text
     if (-not (Test-Path -LiteralPath $Folder)) { return }
     if ((Test-Path -LiteralPath $LogFile) -and (Get-Item -LiteralPath $LogFile).Length -gt 1MB) { Move-Item -LiteralPath $LogFile "$LogFile.old" -Force }
@@ -212,10 +212,10 @@ function Start-Question {
     $problem = Get-Problem $settings
     # Right after a change PRTG knows no state for a moment.
     for ($i = 0; $i -lt 4 -and $problem.State -in 0, 1; $i++) { Start-Sleep -Seconds 10; $problem = Get-Problem $settings }
-    if ($problem.State -notin $Problems) { return Write-Log "Sensor ${SensorId}: nothing asked, it is not down any more ($($problem.Status))." }
+    if ($problem.State -notin $Problems) { return Write-Line "Sensor ${SensorId}: nothing asked, it is not down any more ($($problem.Status))." }
     $id = Get-Hash "$env:COMPUTERNAME $SensorId $($problem.Message) $($settings.question)"
     $reason = Register-Question $settings $id
-    if ($reason) { return Write-Log "Sensor ${SensorId}: nothing asked, $reason." }
+    if ($reason) { return Write-Line "Sensor ${SensorId}: nothing asked, $reason." }
     $goal = ($settings.question, $Frame, $problem.Text) -join "`n`n"
     try { $started = Invoke-Automatio $settings '' @{ goal = $goal; idempotencyKey = "prtg-$id-$([DateTime]::UtcNow.ToString('yyyyMMdd'))" } }
     catch { $null = Register-Question $settings $id -Forget; throw }
@@ -223,7 +223,7 @@ function Start-Question {
     # PRTG stops a program after a time, so a process of its own waits for the answer.
     $arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}" -SensorId {1} -Job {2}' -f $PSCommandPath, $SensorId, $started.jobId
     Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $arguments -WindowStyle Hidden
-    Write-Log "Sensor ${SensorId}: asked, https://automatio.ai/chat/$($started.jobId)"
+    Write-Line "Sensor ${SensorId}: asked, https://automatio.ai/chat/$($started.jobId)"
 }
 
 function Wait-Answer {
@@ -237,7 +237,7 @@ function Wait-Answer {
     $text = if ($state.status -eq 'completed') { if ($state.PSObject.Properties['result'] -and $state.result) { [string]$state.result } else { 'The answer is shown at automatio.ai only.' } }
     else { "No answer, the question ended as: $($state.status)." }
     Add-Answer $settings $text
-    Write-Log "Sensor ${SensorId}: the answer is in its comments."
+    Write-Line "Sensor ${SensorId}: the answer is in its comments."
 }
 
 # Puts the answer above what people wrote, in place of an older answer.
@@ -308,6 +308,6 @@ try {
     }
 }
 catch {
-    Write-Log "$(if ($SensorId) { "Sensor ${SensorId}: " })$($_.Exception.Message)"
+    Write-Line "$(if ($SensorId) { "Sensor ${SensorId}: " })$($_.Exception.Message)"
     exit 2
 }

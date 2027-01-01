@@ -70,11 +70,15 @@ try {
   // 2. The notification, and a trigger that waits no ten minutes.
   const edit = await form("/controls/editnotification.htm?id=300", { active_10: "10", address_10: "Automatio-Answer.ps1", message_10: "-SensorId %sensorid", active_1: "0", active_17: "0" });
   ok("the notification is saved", edit.status === 200, edit.text);
-  await page.goto(`${base}/group.htm?id=0&tabid=9`);
-  await page.locator("tr.statetrigger .edittriggerbutton").first().click({ force: true });
-  await page.fill("#latency_1", "5");
-  await page.locator("tr.statetrigger .savetriggerbutton").first().click({ force: true });
-  await pause(3);
+  await until("the trigger waits 5 seconds", 90, async () => {
+    await page.goto(`${base}/group.htm?id=0&tabid=9`);
+    await page.waitForSelector("tr.statetrigger .readtrigger");
+    if (/for at least\s+5\s+seconds/.test(await page.locator("tr.statetrigger").first().innerText())) return true;
+    await page.locator("tr.statetrigger .edittriggerbutton").first().evaluate((button) => button.click());
+    await page.fill("#latency_1", "5");
+    await page.locator("tr.statetrigger .savetriggerbutton").first().evaluate((button) => button.click());
+    await pause(3);
+  });
   await picture("trigger");
 
   // 3. A sensor for a web server that does not run.
