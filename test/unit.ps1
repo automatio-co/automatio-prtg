@@ -27,5 +27,10 @@ $cases = @(
 )
 foreach ($case in $cases) { Test-Same $case[0] (Hide-Name $case[0] @('acme')) $case[1] }
 Test-Same 'HTML of PRTG' (ConvertFrom-Html '<div class="status">Down &amp; out<div class="x"></div></div>') 'Down & out'
+$BlockStart = '--- Automatio:'; $BlockEnd = '--- end of Automatio ---'
+$first = Join-Comment "Call Jane.`r`n`r`nPage 12" 'It''s "down".' 'https://automatio.ai/chat/1'
+Test-Same 'a comment' ($first -replace 'on \d{4}-\d\d-\d\d \d\d:\d\d', 'on DAY') "--- Automatio: an AI agent wrote this on DAY, check it before you act ---`nIt$([char]0x2019)s $([char]0x201D)down$([char]0x201D).`nhttps://automatio.ai/chat/1`n--- end of Automatio ---`n `nCall Jane.`n `nPage 12"
+$second = Join-Comment $first 'New.' 'https://automatio.ai/chat/2'
+Test-Same 'an older answer is replaced' (($second -split "`n")[1, 2, 5] -join '|') 'New.|https://automatio.ai/chat/2|Call Jane.'
 if ($failed) { throw "$failed failed" }
 'PASS'

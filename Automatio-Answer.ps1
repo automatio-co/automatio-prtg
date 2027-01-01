@@ -95,9 +95,10 @@ function Send-Request([string]$Url, [string]$Method = 'GET', [hashtable]$Header 
     finally { $reader.Close(); $response.Close() }
 }
 
-function Invoke-Prtg($Settings, [string]$Path, [hashtable]$Query) {
+function Invoke-Prtg($Settings, [string]$Path, [hashtable]$Query, [switch]$Post) {
     $pairs = @($Query.Keys | ForEach-Object { '{0}={1}' -f $_, [Uri]::EscapeDataString([string]$Query[$_]) }) + ('apitoken=' + [Uri]::EscapeDataString($Settings.prtgKey))
-    $answer = Send-Request ('{0}/api/{1}?{2}' -f $Settings.prtgUrl.TrimEnd('/'), $Path, ($pairs -join '&'))
+    $url = '{0}/api/{1}' -f $Settings.prtgUrl.TrimEnd('/'), $Path
+    $answer = if ($Post) { Send-Request $url 'POST' -Body ($pairs -join '&') -ContentType 'application/x-www-form-urlencoded' } else { Send-Request "${url}?$($pairs -join '&')" }
     switch ($answer.Status) {
         200 { return $answer.Text }
         401 { throw 'PRTG refused the key (401). It needs write access to the sensor.' }
@@ -241,15 +242,22 @@ function Wait-Answer {
 
 # Puts the answer above what people wrote, in place of an older answer.
 function Add-Answer($Settings, [string]$Text) {
-    # getobjectproperty.htm shows *** instead of the comments, so they come from the table of the sensors.
-    $row = (Invoke-Prtg $Settings 'table.json' @{ content = 'sensors'; output = 'json'; columns = 'objid,comments'; filter_objid = $SensorId } | ConvertFrom-Json).sensors
-    if (@($row).Count -ne 1) { throw 'PRTG did not show the comments of the sensor.' }
-    $old = [string]$row.comments_raw
-    $old = ($old -replace "(?s)$([regex]::Escape($BlockStart)).*?$([regex]::Escape($BlockEnd))\s*", '').Trim()
+    # Only this call gives the comments with their line breaks: getobjectproperty.htm answers *** and the tables one line.
+    $page = Invoke-Prtg $Settings 'getobjectstatus.htm' @{ id = $SensorId; name = 'comments' }
+    if ($page -notmatch '(?s)<result>(.*)</result>') { throw 'PRTG did not show the comments of the sensor.' }
+    $new = Join-Comment ([Net.WebUtility]::HtmlDecode($Matches[1])) $Text "https://automatio.ai/chat/$Job"
+    $null = Invoke-Prtg $Settings 'setobjectproperty.htm' @{ id = $SensorId; name = 'comments'; value = $new } -Post
+}
+
+function Join-Comment([string]$Old, [string]$Text, [string]$Link) {
+    $Old = ($Old -replace "(?s)$([regex]::Escape($BlockStart)).*?$([regex]::Escape($BlockEnd))\s*", '').Trim()
     if ($Text.Length -gt 3000) { $Text = $Text.Substring(0, 3000) + ' [...]' }
-    $new = "$BlockStart an AI agent wrote this on $((Get-Date).ToString('yyyy-MM-dd HH:mm')), check it before you act ---`n$($Text.Replace($BlockEnd, '').Trim())`nhttps://automatio.ai/chat/$Job`n$BlockEnd"
-    if ($old) { $new += "`n`n$old" }
-    $null = Invoke-Prtg $Settings 'setobjectproperty.htm' @{ id = $SensorId; name = 'comments'; value = $new }
+    # PRTG drops straight quotes from comments.
+    $Text = $Text.Replace($BlockEnd, '').Trim().Replace("'", [string][char]0x2019).Replace('"', [string][char]0x201D)
+    $new = "$BlockStart an AI agent wrote this on $((Get-Date).ToString('yyyy-MM-dd HH:mm')), check it before you act ---`n$Text`n$Link`n$BlockEnd"
+    if ($Old) { $new += "`n`n$Old" }
+    # An empty line comes back from PRTG as the letters \r and \n. A line with a space does not.
+    ($new -replace "`r", '') -replace "`n(?=`n)", "`n "
 }
 
 function Read-Secret([string]$Variable, [string]$Text) {

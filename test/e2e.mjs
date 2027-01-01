@@ -25,7 +25,7 @@ const until = async (what, seconds, check) => {
   throw new Error(`Waited in vain: ${what}`);
 };
 const folder = `${process.env.ProgramData}\\Automatio\\PRTG`;
-const comments = async (id) => JSON.parse((await api(`table.json?content=sensors&output=json&columns=objid,comments&filter_objid=${id}`)).text).sensors[0].comments_raw;
+const comments = async (id) => (await api(`getobjectstatus.htm?id=${id}&name=comments`)).text.match(/<result>([^]*)<\/result>/)[1];
 
 const browser = await chromium.launch({ channel: "chrome" });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -77,17 +77,6 @@ try {
   await pause(3);
   await picture("trigger");
 
-  if (process.env.VARIANTS) {
-    await api(`setobjectproperty.htm?id=1026&name=comments&value=${encodeURIComponent("one\n\ntwo & three")}`);
-    for (const path of ["/controls/comments.htm?id=1026", "/api/getobjectproperty.htm?id=1026&name=comments_", "/api/getobjectstatus.htm?id=1026&name=comments", "/api/getobjectstatus.htm?id=1026&name=comments&show=text",
-      "/api/table.xml?content=sensors&columns=objid,comments&filter_objid=1026&output=xml", "/api/table.xml?content=sensors&columns=objid,comments&filter_objid=1026&output=csvtable",
-      "/api/table.json?content=sensors&columns=objid,comments=nohtmlencode&filter_objid=1026&output=json", "/api/table.json?content=sensors&columns=objid,comments=textraw&filter_objid=1026&output=json", "/sensor.htm?id=1026&tabid=10"]) {
-      const got = await fetch(`${base}${path}&apitoken=${token}`, { redirect: "manual" });
-      const text = await got.text();
-      console.log(path, got.status, got.headers.get("location"), JSON.stringify(text.slice(Math.max(0, text.indexOf("one") - 60), text.indexOf("one") + 60)));
-    }
-    throw new Error("variants only");
-  }
   // 3. A sensor for a web server that does not run.
   await page.goto(`${base}/addsensor.htm?id=40`);
   await page.fill("#addsensor_searchinput", "HTTP");
@@ -100,18 +89,18 @@ try {
   await page.locator("form:has([name^=httpurl]) [type=submit]").first().evaluate((button) => button.click());
   const id = await until("the sensor is there", 60, async () =>
     JSON.parse((await api("table.json?content=sensors&output=json&columns=objid,name")).text).sensors.find((one) => one.name === "Shop of acme")?.objid);
-  await api(`setobjectproperty.htm?id=${id}&name=comments&value=${encodeURIComponent("Call Jane before a restart.")}`);
+  await api(`setobjectproperty.htm?id=${id}&name=comments&value=${encodeURIComponent("Call Jane before a restart.\n \nRunbook: page 12 & 13")}`);
 
   // 4. PRTG starts the script, and the answer arrives.
   await until("the sensor is down", 240, async () =>
     JSON.parse((await api(`getsensordetails.json?id=${id}`)).text).sensordata.statusid === "5" || (await api(`scannow.htm?id=${id}`), false));
   const text = await until("the answer is in the comments", 120, async () => {
     const now = await comments(id);
-    return now.includes("Start the web server") && now;
+    return now.includes("socket error 10061") && now;
   });
   console.log(text);
-  ok("special characters survive", text.includes("&lt;the port&gt; &amp; the firewall") || text.includes("<the port> & the firewall"), text);
-  ok("the comment of a person stays", text.includes("Call Jane before a restart."));
+  ok("the comment of a person stays as it was", text.replaceAll("\r", "").endsWith("--- end of Automatio ---\n \nCall Jane before a restart.\n \nRunbook: page 12 & 13"), JSON.stringify(text));
+  ok("quotes stay", text.includes("sensor’s proxy settings"));
   const calls = fs.readFileSync(sent, "utf8").trim().split("\n").map((line) => JSON.parse(line));
   const goal = calls[0].body.goal;
   fs.writeFileSync(`${pictures}/goal.txt`, goal);
@@ -133,9 +122,6 @@ try {
   ok("one question in all", fs.readFileSync(sent, "utf8").split('"method":"POST"').length === 2);
   console.log("PASS");
 } catch (error) {
-  for (const id of [1003, 2003]) console.log(id, (await api(`table.json?content=sensors&output=json&columns=objid,status,comments&filter_objid=${id}`)).text, (await api(`getsensordetails.json?id=${id}`)).text);
-  await page.goto(`${base}/sensor.htm?id=1003&tabid=10`);
-  await pause(3);
   await picture("failed");
   for (const file of [`${folder}\\log.txt`, sent]) if (fs.existsSync(file)) console.log(file, fs.readFileSync(file, "utf8").slice(-3000));
   throw error;

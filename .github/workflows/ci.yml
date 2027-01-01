@@ -1,25 +1,37 @@
-name: Explore
-on: { workflow_dispatch: { inputs: { variants: { type: string, default: "" } } } }
+name: CI
+on: { push: { branches: [main], paths-ignore: ["**.md", "docs/**"] }, pull_request: {} }
 permissions: { contents: read }
 jobs:
-  prtg:
+  script:
     runs-on: windows-latest
     continue-on-error: true
-    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -Force
+          Invoke-ScriptAnalyzer -Path Automatio-Answer.ps1 -Settings test/analyzer.psd1 -EnableExit
+      - shell: powershell
+        run: test/unit.ps1
+  prtg:
+    # A pull request from outside gets no key of the trial.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: windows-latest
+    continue-on-error: true
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - shell: powershell
         run: test/install-prtg.ps1
         env: { PRTG_TRIAL_KEY: "${{ secrets.PRTG_TRIAL_KEY }}" }
       - shell: powershell
-        env: { VARIANTS: "${{ inputs.variants }}" }
         run: |
-          mkdir "$env:RUNNER_TEMP\out" -Force | Out-Null
           $exe = "C:\Program Files (x86)\PRTG Network Monitor\Notifications\EXE"
           Copy-Item Automatio-Answer.ps1 $exe
+          mkdir "$env:RUNNER_TEMP\out" -Force | Out-Null
           cd test; npm install --no-audit --no-fund
           Start-Process node -ArgumentList 'stand-in.mjs', "$env:RUNNER_TEMP\sent.txt" -WindowStyle Hidden
           node e2e.mjs "$env:RUNNER_TEMP\out" "$exe\Automatio-Answer.ps1" "$env:RUNNER_TEMP\sent.txt"
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: out, path: "${{ runner.temp }}/out" }
+        with: { name: pictures, path: "${{ runner.temp }}/out" }
