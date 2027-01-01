@@ -172,6 +172,7 @@ function Get-Problem($Settings) {
     if ($text.Length -gt 10000) { $text = $text.Substring(0, 10000) }
     @{
         State   = [int]$sensor.statusid
+        Status  = $sensor.statustext
         Text    = $text
         # The same message with other numbers is the same problem.
         Message = (Hide-Name (ConvertFrom-Html $sensor.lastmessage) $names) -replace '\d+', '0'
@@ -208,7 +209,7 @@ function Register-Question($Settings, [string]$Id, [switch]$Forget) {
 function Start-Question {
     $settings = Read-Setting
     $problem = Get-Problem $settings
-    if ($problem.State -notin $Problems) { return Write-Log "Sensor ${SensorId}: nothing asked, it is not down any more." }
+    if ($problem.State -notin $Problems) { return Write-Log "Sensor ${SensorId}: nothing asked, it is not down any more ($($problem.Status))." }
     $id = Get-Hash "$env:COMPUTERNAME $SensorId $($problem.Message) $($settings.question)"
     $reason = Register-Question $settings $id
     if ($reason) { return Write-Log "Sensor ${SensorId}: nothing asked, $reason." }
@@ -238,8 +239,10 @@ function Wait-Answer {
 
 # Puts the answer above what people wrote, in place of an older answer.
 function Add-Answer($Settings, [string]$Text) {
-    $old = Invoke-Prtg $Settings 'getobjectproperty.htm' @{ id = $SensorId; name = 'comments'; show = 'nohtmlencode' }
-    $old = if ($old -match '(?s)<result>(.*?)</result>') { [Net.WebUtility]::HtmlDecode($Matches[1]) } else { throw 'PRTG did not show the comments of the sensor.' }
+    # getobjectproperty.htm shows *** instead of the comments, so they come from the table of the sensors.
+    $row = (Invoke-Prtg $Settings 'table.json' @{ content = 'sensors'; output = 'json'; columns = 'objid,comments'; filter_objid = $SensorId } | ConvertFrom-Json).sensors
+    if (@($row).Count -ne 1) { throw 'PRTG did not show the comments of the sensor.' }
+    $old = [string]$row.comments_raw
     $old = ($old -replace "(?s)$([regex]::Escape($BlockStart)).*?$([regex]::Escape($BlockEnd))\s*", '').Trim()
     if ($Text.Length -gt 3000) { $Text = $Text.Substring(0, 3000) + ' [...]' }
     $new = "$BlockStart an AI agent wrote this on $((Get-Date).ToString('yyyy-MM-dd HH:mm')), check it before you act ---`n$($Text.Replace($BlockEnd, '').Trim())`nhttps://automatio.ai/chat/$Job`n$BlockEnd"
