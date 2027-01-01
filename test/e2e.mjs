@@ -127,7 +127,7 @@ try {
   const none = spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-SensorId", "999999"], { encoding: "utf8" });
   ok("a wrong number of a sensor is an error", none.status === 2, none.stdout + none.stderr);
   ok("one question about the sensor", ours().length === 1);
-  ok("no name is encoded", !read().some((call) => call.body?.goal.includes("&amp;")));
+  ok("no name is encoded", !read().some((call) => call.body?.goal?.includes("&amp;")));
   console.log("PASS");
 } catch (error) {
   await picture("failed");
