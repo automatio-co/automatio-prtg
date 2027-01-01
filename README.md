@@ -49,6 +49,7 @@ They are in `C:\ProgramData\Automatio\PRTG\settings.json`:
 ## Good to know
 
 - **Comments of people stay.** The script replaces only its own block, which starts with `--- Automatio:`.
+- **PRTG changes some characters in comments:** it drops straight quotes and turns `<` and `>` into `{` and `}`. The link below the answer shows it as it was written.
 - **A sensor that is up again, paused or acknowledged** starts no question.
 - **PRTG is not held up.** The script returns after a few seconds and leaves a hidden process behind that waits for the answer.
 - **When nothing happens,** look into `C:\ProgramData\Automatio\PRTG\log.txt`: each start writes one line there, with the reason when nothing was asked.

@@ -105,10 +105,13 @@ try {
   console.log(text);
   ok("the comment of a person stays as it was", text.replaceAll("\r", "").endsWith("--- end of Automatio ---\n \nCall Jane before a restart.\n \nRunbook: page 12 & 13"), JSON.stringify(text));
   ok("quotes stay", text.includes("sensor’s proxy settings"));
-  const calls = fs.readFileSync(sent, "utf8").trim().split("\n").map((line) => JSON.parse(line));
-  const goal = calls[0].body.goal;
+  // A sensor of PRTG itself can be down for a moment after the start: it gets its own question.
+  const read = () => fs.readFileSync(sent, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  const calls = read();
+  const ours = () => read().filter((call) => call.method === "POST" && call.body.goal.includes("Type of the sensor: http"));
+  const goal = ours()[0]?.body.goal ?? "";
   fs.writeFileSync(`${pictures}/goal.txt`, goal);
-  ok("the agent gets what PRTG knows", /Type of the sensor: HTTP/.test(goal) && /State: Down/.test(goal), goal);
+  ok("the agent gets what PRTG knows", /Type of the sensor: http/.test(goal) && /State: Down/.test(goal), goal);
   ok("names and values stay here", !/acme|abc123|Probe Device/i.test(goal), goal);
   ok("the key goes along", calls.every((call) => call.key === "Bearer aut_test_1"));
   ok("no key is in the log", !fs.readFileSync(`${folder}\\log.txt`, "utf8").includes("aut_test_1"));
@@ -123,7 +126,8 @@ try {
   ok("a sensor that is up is not asked about", healthy.stdout.includes("it is not down any more"), healthy.stdout + healthy.stderr);
   const none = spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-SensorId", "999999"], { encoding: "utf8" });
   ok("a wrong number of a sensor is an error", none.status === 2, none.stdout + none.stderr);
-  ok("one question in all", fs.readFileSync(sent, "utf8").split('"method":"POST"').length === 2);
+  ok("one question about the sensor", ours().length === 1);
+  ok("no name is encoded", !read().some((call) => call.body?.goal.includes("&amp;")));
   console.log("PASS");
 } catch (error) {
   await picture("failed");

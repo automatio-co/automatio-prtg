@@ -167,7 +167,8 @@ function Get-Problem($Settings) {
         "State: $($sensor.statustext)"
         "Message: $(ConvertFrom-Html $sensor.lastmessage)"
         "Last up: $(ConvertFrom-Html $sensor.lastup)"
-        foreach ($channel in $channels) { if ($channel.lastvalue -match '\d') { "Value of $($channel.name): $(ConvertFrom-Html $channel.lastvalue)" } }
+        # PRTG encodes the names of channels twice.
+        foreach ($channel in $channels) { if ($channel.lastvalue -match '\d') { "Value of $(ConvertFrom-Html (ConvertFrom-Html $channel.name)): $(ConvertFrom-Html $channel.lastvalue)" } }
     )
     $text = Hide-Name ($lines -join "`n") $names
     if ($text.Length -gt 10000) { $text = $text.Substring(0, 10000) }
