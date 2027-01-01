@@ -209,6 +209,8 @@ function Register-Question($Settings, [string]$Id, [switch]$Forget) {
 function Start-Question {
     $settings = Read-Setting
     $problem = Get-Problem $settings
+    # Right after a change PRTG knows no state for a moment.
+    for ($i = 0; $i -lt 4 -and $problem.State -in 0, 1; $i++) { Start-Sleep -Seconds 10; $problem = Get-Problem $settings }
     if ($problem.State -notin $Problems) { return Write-Log "Sensor ${SensorId}: nothing asked, it is not down any more ($($problem.Status))." }
     $id = Get-Hash "$env:COMPUTERNAME $SensorId $($problem.Message) $($settings.question)"
     $reason = Register-Question $settings $id

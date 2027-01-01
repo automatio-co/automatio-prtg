@@ -77,6 +77,24 @@ try {
   await pause(3);
   await picture("trigger");
 
+  if (process.env.VARIANTS) {
+    const show = async (what) => console.log(what, JSON.stringify(await comments(1026)), (await page.evaluate(async () => (await (await fetch("/controls/comments.htm?id=1026")).text()).match(/<pre>[\s\S]*?<\/pre>/)?.[0])));
+    for (const value of ["a\r\nb", "a\nb", "a<br>b", "a\u2028b", "a \"quoted\" 'x' <b> & c", "a\\nb", "a\tb", "a\u000bb"]) {
+      await api(`setobjectproperty.htm?id=1026&name=comments&value=${encodeURIComponent(value)}`);
+      await show(JSON.stringify(value));
+    }
+    for (const [what, url, options] of [
+      ["post", `${base}/api/setobjectproperty.htm`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ id: "1026", name: "comments", value: "post\r\nsecond \"q\" <b>", apitoken: token }) }],
+      ["editsettings get", `${base}/editsettings?id=1026&comments_=${encodeURIComponent('get\r\nsecond "q" <b>')}&apitoken=${token}`, { redirect: "manual" }],
+      ["editsettings post", `${base}/editsettings?apitoken=${token}`, { redirect: "manual", method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "X-Requested-With": "XMLHttpRequest" }, body: new URLSearchParams({ id: "1026", comments_: 'editpost\r\nsecond "q" <b>' }) }],
+      ["editsettings post 2", `${base}/editsettings`, { redirect: "manual", method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ id: "1026", comments_: 'editpost2\r\nsecond "q" <b>', apitoken: token }) }],
+    ]) {
+      const got = await fetch(url, options);
+      console.log(what, got.status, got.headers.get("location"), (await got.text()).slice(0, 200).replaceAll(token, "<key>"));
+      await show(what);
+    }
+    throw new Error("variants only");
+  }
   // 3. A sensor for a web server that does not run.
   await page.goto(`${base}/addsensor.htm?id=40`);
   await page.fill("#addsensor_searchinput", "HTTP");

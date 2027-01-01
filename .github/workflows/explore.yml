@@ -1,5 +1,5 @@
 name: Explore
-on: workflow_dispatch
+on: { workflow_dispatch: { inputs: { variants: { type: string, default: "" } } } }
 permissions: { contents: read }
 jobs:
   prtg:
@@ -12,6 +12,7 @@ jobs:
         run: test/install-prtg.ps1
         env: { PRTG_TRIAL_KEY: "${{ secrets.PRTG_TRIAL_KEY }}" }
       - shell: powershell
+        env: { VARIANTS: "${{ inputs.variants }}" }
         run: |
           mkdir "$env:RUNNER_TEMP\out" -Force | Out-Null
           $exe = "C:\Program Files (x86)\PRTG Network Monitor\Notifications\EXE"
